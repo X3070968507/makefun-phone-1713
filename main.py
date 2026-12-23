@@ -29,16 +29,32 @@ BLAMING = ("you", "your", "they", "group chat", "spent", "gave", "ate")
 DRAMATIC = ("die", "dying", "resign", "will", "leave", "loved", "hero")
 
 
+PUNCH_ENDINGS = ("otp.", "will.", "1%.", "resign", "loved her.")
+
+
 def score(line: str) -> int:
-    """Reward the three voices and a tight length; punish padding."""
+    """Reward the three voices and a tight length; punish padding.
+
+    A line that bargains, blames *and* goes dramatic beats one that
+    only does a single voice loudly, so covering all three groups
+    earns a bonus on top of the per-word points.  The punch should
+    land at the end, so a strong closing word is rewarded too.
+    """
     low = line.lower()
     points = 0
+    covered = 0
     for group in (BARGAINING, BLAMING, DRAMATIC):
-        points += 10 * sum(1 for word in group if word in low)
-    if "1%" in line:
+        hits = sum(1 for word in group if word in low)
+        points += 10 * hits
+        covered += bool(hits)
+    points += 25 * covered
+    if "1%" in line or "99%" in line:
         points += 15
-    if "99%" in line:
-        points += 10
+    if low.rstrip().endswith(PUNCH_ENDINGS):
+        points += 20
+    # Repeated filler words read as padding; charge for them.
+    words = [w.strip(".,:;!?") for w in low.split()]
+    points -= 4 * (len(words) - len(set(words)))
     # A line far under the cap can still land; a bloated one cannot.
     points -= max(0, len(line) - 115) // 5
     return points
