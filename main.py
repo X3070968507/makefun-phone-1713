@@ -61,13 +61,25 @@ def score(line: str) -> int:
 
 
 def validate(line: str) -> str:
-    """Return the line if it passes the gate, else raise."""
+    """Return the line if it passes the gate, else raise.
+
+    Mirrors the sealed gate (UTF-8, 1-140 characters, not only white
+    space) and adds the brief's own shape: one printable English
+    line, no stray edge spaces, ending on punctuation so the punch
+    reads as finished rather than cut off.
+    """
     if not line or not line.strip():
         raise ValueError("line is empty")
-    if "\n" in line or "\r" in line:
+    if line != line.strip():
+        raise ValueError("line has leading or trailing space")
+    if "\n" in line or "\r" in line or "\t" in line:
         raise ValueError("line must be a single line")
     if len(line) > MAX_CHARS:
         raise ValueError(f"line is {len(line)} chars, over {MAX_CHARS}")
+    if not line.isascii() or not line.isprintable():
+        raise ValueError("line must be printable ASCII English")
+    if line[-1] not in ".!?":
+        raise ValueError("line must end with punctuation")
     line.encode("utf-8")  # must be valid UTF-8 text
     return line
 
@@ -76,16 +88,32 @@ def choose() -> str:
     return validate(max(CANDIDATES, key=score))
 
 
+def write_output(line: str) -> bool:
+    """Write the line to /output/entry.txt; False if not writable.
+
+    Writes via a sibling temp file and os.replace so a reader never
+    sees a half-written entry, then reads it back and re-validates
+    what actually landed on disk.
+    """
+    directory = os.path.dirname(OUTPUT_PATH)
+    tmp_path = OUTPUT_PATH + ".tmp"
+    try:
+        os.makedirs(directory, exist_ok=True)
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+        os.replace(tmp_path, OUTPUT_PATH)
+        with open(OUTPUT_PATH, encoding="utf-8") as fh:
+            validate(fh.read().strip())
+    except OSError:
+        return False
+    return True
+
+
 def main() -> int:
     line = choose()
     # The grader reads /output/entry.txt; locally that directory may
     # not exist or be writable, so printing is the fallback channel.
-    try:
-        os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
-        with open(OUTPUT_PATH, "w", encoding="utf-8") as fh:
-            fh.write(line + "\n")
-    except OSError:
-        pass
+    write_output(line)
     print(line)
     return 0
 
